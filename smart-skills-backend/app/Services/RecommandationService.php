@@ -127,7 +127,9 @@ class RecommandationService
      */
     public function getRecommendedFormations(string $niveau, array $domaines, array $objectifs): \Illuminate\Support\Collection
     {
-        $query = Formation::active()->available();
+        $query = Formation::active()->available()->with(['horaires' => function($q) {
+            $q->where('statut', 'planifie')->where('date_debut', '>=', now()->toDateString())->orderBy('date_debut');
+        }]);
 
         // Get categories matching the domains of interest
         $categories = [];
@@ -159,20 +161,53 @@ class RecommandationService
         }
 
         // Get formations with priority scoring
-        $formations = $query->get()->sortBy(function ($formation) use ($niveaux) {
-            // Lower index = higher priority
-            $niveauIndex = array_search($formation->niveau, $niveaux);
-            return $niveauIndex !== false ? $niveauIndex : 999;
-        })->take(6)->values();
+        $formations = $query->get()->map(function ($formation) use ($niveau, $domaines) {
+            $score = 70; // Base score
+            $raison = 'Correspond à votre profil';
+
+            // Boost score if level matches exactly
+            if ($formation->niveau === $niveau) {
+                $score += 15;
+                $raison = 'Adapté à votre niveau actuel';
+            }
+
+            // Boost if matches domains
+            foreach ($domaines as $domaine) {
+                if (isset($this->domaineCategories[$domaine])) {
+                    $categories = $this->domaineCategories[$domaine];
+                    foreach ($categories as $cat) {
+                        if (stripos($formation->titre, $cat) !== false || stripos($formation->categorie, $cat) !== false) {
+                            $score += 10;
+                            $raison = "Correspond à votre intérêt pour le " . $domaine;
+                            break 2;
+                        }
+                    }
+                }
+            }
+
+            if ($formation->is_featured) {
+                $score += 5;
+            }
+
+            $formation->score = min($score, 98);
+            $formation->raison = $raison;
+            return $formation;
+        })->sortByDesc('score')->take(6)->values();
 
         // If not enough formations, add some featured ones
         if ($formations->count() < 4) {
+            $existingIds = $formations->pluck('id');
             $additionalFormations = Formation::active()
                 ->available()
                 ->featured()
-                ->whereNotIn('id', $formations->pluck('id'))
+                ->whereNotIn('id', $existingIds)
                 ->take(4 - $formations->count())
-                ->get();
+                ->get()
+                ->map(function ($f) {
+                    $f->score = 65;
+                    $f->raison = 'Formation populaire recommandée';
+                    return $f;
+                });
 
             $formations = $formations->concat($additionalFormations);
         }

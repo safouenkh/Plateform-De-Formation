@@ -162,7 +162,10 @@ class RecommandationController extends Controller
 
         // Load formations for each recommendation
         $recommandations->each(function ($rec) {
-            $rec->formations_details = Formation::whereIn('id', $rec->formations_recommandees ?? [])->get();
+            $rec->formations_details = Formation::whereIn('id', $rec->formations_recommandees ?? [])
+                ->with(['horaires' => function($q) {
+                    $q->where('statut', 'planifie')->where('date_debut', '>=', now()->toDateString())->orderBy('date_debut');
+                }])->get();
         });
 
         return $this->successResponse($recommandations, 'Historique des recommandations');
@@ -181,7 +184,10 @@ class RecommandationController extends Controller
             return $this->successResponse(null, 'Aucune recommandation trouvée');
         }
 
-        $recommandation->formations_details = Formation::whereIn('id', $recommandation->formations_recommandees ?? [])->get();
+        $recommandation->formations_details = Formation::whereIn('id', $recommandation->formations_recommandees ?? [])
+            ->with(['horaires' => function($q) {
+                $q->where('statut', 'planifie')->where('date_debut', '>=', now()->toDateString())->orderBy('date_debut');
+            }])->get();
 
         return $this->successResponse($recommandation, 'Dernière recommandation récupérée');
     }
@@ -210,7 +216,10 @@ class RecommandationController extends Controller
             $query->byNiveau($request->niveau);
         }
 
-        $formations = $query->orderBy('is_featured', 'desc')
+        $formations = $query->with(['horaires' => function($q) {
+                $q->where('statut', 'planifie')->where('date_debut', '>=', now()->toDateString())->orderBy('date_debut');
+            }])
+            ->orderBy('is_featured', 'desc')
             ->orderBy('created_at', 'desc')
             ->take(6)
             ->get();

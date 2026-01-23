@@ -29,6 +29,11 @@ class HoraireController extends Controller
             $query->where('formateur_id', $request->formateur_id);
         }
 
+        // Filter by connected formateur
+        if ($request->has('as_formateur') && $request->boolean('as_formateur') && $request->user()->role === 'formateur') {
+            $query->where('formateur_id', $request->user()->formateur->id);
+        }
+
         // Filter by salle
         if ($request->has('salle_id')) {
             $query->where('salle_id', $request->salle_id);

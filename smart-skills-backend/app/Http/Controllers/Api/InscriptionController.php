@@ -12,6 +12,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class InscriptionController extends Controller
 {
@@ -25,6 +27,13 @@ class InscriptionController extends Controller
         // Filter by user (for regular users)
         if ($request->user()->role === 'utilisateur') {
             $query->where('user_id', $request->user()->id);
+        }
+
+        // Filter by formateur (only see inscriptions for their own sessions)
+        if ($request->has('as_formateur') && $request->as_formateur && $request->user()->role === 'formateur') {
+            $query->whereHas('horaire', function ($q) use ($request) {
+                $q->where('formateur_id', $request->user()->formateur->id);
+            });
         }
 
         // Filter by formation
@@ -134,7 +143,7 @@ class InscriptionController extends Controller
                 'formation_id' => $formation->id,
                 'horaire_id' => $request->horaire_id,
                 'date_inscription' => now(),
-                'statut' => $request->mode_paiement === 'sur_place' ? 'confirmee' : 'en_attente',
+                'statut' => $request->mode_paiement === 'en_ligne' ? 'confirmee' : 'en_attente',
                 'mode_paiement' => $request->mode_paiement,
                 'montant' => $formation->prix,
                 'notes' => $request->notes,
@@ -159,9 +168,9 @@ class InscriptionController extends Controller
             
             try {
                 Mail::to($user->email)->send(new InscriptionConfirmation($inscription));
-            } catch (\Exception $e) {
-                // Log error but don't fail the inscription
-                \Log::error('Failed to send inscription confirmation email: ' . $e->getMessage());
+            } catch (\Throwable $e) {
+                // Log error but don't fail the response
+                Log::error('Failed to send inscription confirmation email: ' . $e->getMessage());
             }
 
             return $this->successResponse($inscription, 'Inscription créée avec succès', 201);
@@ -222,6 +231,46 @@ class InscriptionController extends Controller
     }
 
     /**
+     * Upload digitalized certificate for inscription
+     */
+    public function uploadCertificat(Request $request, Inscription $inscription)
+    {
+        $validator = Validator::make($request->all(), [
+            'certificat' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120', // 5MB max
+        ]);
+
+        if ($validator->fails()) {
+            return $this->errorResponse('Erreur de validation', 422, $validator->errors());
+        }
+
+        // Check permission: only formateur of the session or admin
+        $user = $request->user();
+        $isAuthorized = $user->role === 'admin';
+        
+        if (!$isAuthorized && $user->role === 'formateur') {
+            $isAuthorized = $inscription->horaire && $inscription->horaire->formateur_id === $user->formateur?->id;
+        }
+
+        if (!$isAuthorized) {
+            return $this->errorResponse('Non autorisé', 403);
+        }
+
+        if ($request->hasFile('certificat')) {
+            // Delete old file if exists
+            if ($inscription->certificat_path) {
+                Storage::disk('public')->delete($inscription->certificat_path);
+            }
+
+            $path = $request->file('certificat')->store('certificats', 'public');
+            $inscription->update(['certificat_path' => $path]);
+            
+            return $this->successResponse($inscription->fresh(), 'Certificat téléchargé avec succès');
+        }
+
+        return $this->errorResponse('Fichier manquant', 400);
+    }
+
+    /**
      * Cancel inscription
      */
     public function cancel(Request $request, Inscription $inscription)
@@ -264,23 +313,40 @@ class InscriptionController extends Controller
      */
     public function statistics(Request $request)
     {
+        $currentMonth = now()->month;
+        $currentYear = now()->year;
+
+        // Optimized query to get all basic counts and totals in one go
+        $inscriptionsStats = Inscription::selectRaw("
+            COUNT(*) as total,
+            SUM(CASE WHEN statut = 'en_attente' THEN 1 ELSE 0 END) as en_attente,
+            SUM(CASE WHEN statut = 'confirmee' THEN 1 ELSE 0 END) as confirmees,
+            SUM(CASE WHEN statut = 'annulee' THEN 1 ELSE 0 END) as annulees,
+            SUM(CASE WHEN statut = 'terminee' THEN 1 ELSE 0 END) as terminees,
+            SUM(CASE WHEN mode_paiement = 'en_ligne' THEN 1 ELSE 0 END) as en_ligne,
+            SUM(CASE WHEN mode_paiement = 'sur_place' THEN 1 ELSE 0 END) as sur_place,
+            SUM(CASE WHEN MONTH(created_at) = ? AND YEAR(created_at) = ? THEN 1 ELSE 0 END) as ce_mois,
+            SUM(CASE WHEN statut != 'annulee' THEN montant ELSE 0 END) as revenus_total
+        ", [$currentMonth, $currentYear])->first();
+
+        // Optimized query for formations breakdown
+        $parFormation = Inscription::where('statut', '!=', 'annulee')
+            ->join('formations', 'inscriptions.formation_id', '=', 'formations.id')
+            ->selectRaw('formations.titre, COUNT(*) as count')
+            ->groupBy('formations.titre')
+            ->pluck('count', 'titre');
+
         $stats = [
-            'total' => Inscription::count(),
-            'en_attente' => Inscription::where('statut', 'en_attente')->count(),
-            'confirmees' => Inscription::where('statut', 'confirmee')->count(),
-            'annulees' => Inscription::where('statut', 'annulee')->count(),
-            'terminees' => Inscription::where('statut', 'terminee')->count(),
-            'en_ligne' => Inscription::where('mode_paiement', 'en_ligne')->count(),
-            'sur_place' => Inscription::where('mode_paiement', 'sur_place')->count(),
-            'ce_mois' => Inscription::whereMonth('created_at', now()->month)
-                                    ->whereYear('created_at', now()->year)
-                                    ->count(),
-            'revenus_total' => Inscription::where('statut', '!=', 'annulee')->sum('montant'),
-            'par_formation' => Inscription::where('statut', '!=', 'annulee')
-                ->with('formation:id,titre')
-                ->get()
-                ->groupBy('formation.titre')
-                ->map(fn($items) => $items->count()),
+            'total' => (int) $inscriptionsStats->total,
+            'en_attente' => (int) $inscriptionsStats->en_attente,
+            'confirmees' => (int) $inscriptionsStats->confirmees,
+            'annulees' => (int) $inscriptionsStats->annulees,
+            'terminees' => (int) $inscriptionsStats->terminees,
+            'en_ligne' => (int) $inscriptionsStats->en_ligne,
+            'sur_place' => (int) $inscriptionsStats->sur_place,
+            'ce_mois' => (int) $inscriptionsStats->ce_mois,
+            'revenus_total' => (float) $inscriptionsStats->revenus_total,
+            'par_formation' => $parFormation,
         ];
 
         return $this->successResponse($stats, 'Statistiques des inscriptions');

@@ -83,7 +83,7 @@ class UserController extends Controller
             'nom' => $request->nom,
             'prenom' => $request->prenom,
             'email' => $request->email,
-            'password' => Hash::make($request->password),
+            'password' => $request->password,
             'role' => $request->role,
             'telephone' => $request->telephone,
             'adresse' => $request->adresse,
@@ -158,7 +158,7 @@ class UserController extends Controller
         ]);
 
         if ($request->has('password')) {
-            $data['password'] = Hash::make($request->password);
+            $data['password'] = $request->password;
         }
 
         $user->update($data);

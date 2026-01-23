@@ -21,12 +21,15 @@ class Formateur extends Model
         'tarif_horaire',
         'cv',
         'disponible',
+        'diplomes',
+        'diplomes_fichiers',
     ];
 
     protected $casts = [
         'competences' => 'array',
         'tarif_horaire' => 'decimal:2',
         'disponible' => 'boolean',
+        'diplomes_fichiers' => 'array',
     ];
 
     /**

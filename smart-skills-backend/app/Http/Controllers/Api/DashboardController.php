@@ -14,36 +14,65 @@ use Illuminate\Support\Facades\DB;
 class DashboardController extends Controller
 {
     /**
+     * Month names for chart labels
+     */
+    private const MONTHS = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
+
+    /**
      * Get admin dashboard statistics
+     * Optimized to reduce number of database queries
      */
     public function adminStats()
     {
+        $currentMonth = now()->month;
+        $currentYear = now()->year;
+
+        // Consolidate user counts into single query
+        $userCounts = User::selectRaw("
+            SUM(CASE WHEN role = 'utilisateur' THEN 1 ELSE 0 END) as total_utilisateurs,
+            SUM(CASE WHEN role = 'formateur' THEN 1 ELSE 0 END) as total_formateurs,
+            SUM(CASE WHEN MONTH(created_at) = ? AND YEAR(created_at) = ? THEN 1 ELSE 0 END) as nouveaux_utilisateurs_mois
+        ", [$currentMonth, $currentYear])->first();
+
+        // Consolidate formation counts into single query
+        $formationCounts = Formation::selectRaw("
+            COUNT(*) as total_formations,
+            SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as formations_actives
+        ")->first();
+
+        // Consolidate inscription counts into single query
+        $inscriptionCounts = Inscription::selectRaw("
+            COUNT(*) as total_inscriptions,
+            SUM(CASE WHEN statut = 'confirmee' THEN 1 ELSE 0 END) as inscriptions_confirmees,
+            SUM(CASE WHEN MONTH(created_at) = ? AND YEAR(created_at) = ? THEN 1 ELSE 0 END) as inscriptions_ce_mois
+        ", [$currentMonth, $currentYear])->first();
+
+        // Consolidate revenue calculations into single query
+        $revenueCounts = Paiement::selectRaw("
+            SUM(CASE WHEN statut = 'complete' THEN montant ELSE 0 END) as chiffre_affaires_total,
+            SUM(CASE WHEN statut = 'complete' AND MONTH(date_paiement) = ? AND YEAR(date_paiement) = ? THEN montant ELSE 0 END) as chiffre_affaires_mois,
+            SUM(CASE WHEN statut = 'complete' AND mode_paiement IN ('carte_bancaire', 'paypal') THEN montant ELSE 0 END) as chiffre_affaires_en_ligne
+        ", [$currentMonth, $currentYear])->first();
+
         $stats = [
-            // Counts
-            'total_utilisateurs' => User::where('role', 'utilisateur')->count(),
-            'total_formateurs' => User::where('role', 'formateur')->count(),
-            'total_formations' => Formation::count(),
-            'formations_actives' => Formation::where('is_active', true)->count(),
-            'total_inscriptions' => Inscription::count(),
-            'inscriptions_confirmees' => Inscription::where('statut', 'confirmee')->count(),
-            'inscriptions_ce_mois' => Inscription::whereMonth('created_at', now()->month)
-                                                  ->whereYear('created_at', now()->year)
-                                                  ->count(),
+            // User counts
+            'total_utilisateurs' => (int) ($userCounts->total_utilisateurs ?? 0),
+            'total_formateurs' => (int) ($userCounts->total_formateurs ?? 0),
+            'nouveaux_utilisateurs_mois' => (int) ($userCounts->nouveaux_utilisateurs_mois ?? 0),
+
+            // Formation counts
+            'total_formations' => (int) ($formationCounts->total_formations ?? 0),
+            'formations_actives' => (int) ($formationCounts->formations_actives ?? 0),
+
+            // Inscription counts
+            'total_inscriptions' => (int) ($inscriptionCounts->total_inscriptions ?? 0),
+            'inscriptions_confirmees' => (int) ($inscriptionCounts->inscriptions_confirmees ?? 0),
+            'inscriptions_ce_mois' => (int) ($inscriptionCounts->inscriptions_ce_mois ?? 0),
 
             // Revenue
-            'chiffre_affaires_total' => Paiement::complete()->sum('montant'),
-            'chiffre_affaires_mois' => Paiement::complete()
-                ->whereMonth('date_paiement', now()->month)
-                ->whereYear('date_paiement', now()->year)
-                ->sum('montant'),
-            'chiffre_affaires_en_ligne' => Paiement::complete()
-                ->whereIn('mode_paiement', ['carte_bancaire', 'paypal'])
-                ->sum('montant'),
-
-            // Recent activity
-            'nouveaux_utilisateurs_mois' => User::whereMonth('created_at', now()->month)
-                                                 ->whereYear('created_at', now()->year)
-                                                 ->count(),
+            'chiffre_affaires_total' => (float) ($revenueCounts->chiffre_affaires_total ?? 0),
+            'chiffre_affaires_mois' => (float) ($revenueCounts->chiffre_affaires_mois ?? 0),
+            'chiffre_affaires_en_ligne' => (float) ($revenueCounts->chiffre_affaires_en_ligne ?? 0),
 
             // Charts data
             'inscriptions_par_mois' => $this->getInscriptionsParMois(),
@@ -70,10 +99,15 @@ class DashboardController extends Controller
         $horaireIds = $formateur->horaires()->pluck('id');
 
         $stats = [
+            'formations' => $formateur->horaires()->with('formation')->get()->pluck('formation_id')->unique()->count(),
             'total_sessions' => $formateur->horaires()->count(),
             'sessions_planifiees' => $formateur->horaires()->where('statut', 'planifie')->count(),
+            'sessionsAVenir' => $formateur->horaires()
+                ->where('date_debut', '>=', now())
+                ->where('statut', 'planifie')
+                ->count(),
             'sessions_terminees' => $formateur->horaires()->where('statut', 'termine')->count(),
-            'total_apprenants' => Inscription::whereIn('horaire_id', $horaireIds)
+            'participants' => Inscription::whereIn('horaire_id', $horaireIds)
                 ->where('statut', '!=', 'annulee')
                 ->distinct('user_id')
                 ->count('user_id'),
@@ -82,6 +116,9 @@ class DashboardController extends Controller
                 ->whereMonth('created_at', now()->month)
                 ->distinct('user_id')
                 ->count('user_id'),
+            'certificatsDelivres' => Inscription::whereIn('horaire_id', $horaireIds)
+                ->where('statut', 'terminee')
+                ->count(),
             'prochaines_sessions' => $formateur->horaires()
                 ->with(['formation', 'salle'])
                 ->where('date_debut', '>=', now())
@@ -98,6 +135,21 @@ class DashboardController extends Controller
         ];
 
         return $this->successResponse($stats, 'Statistiques formateur récupérées');
+    }
+
+    /**
+     * Get public statistics for home page
+     */
+    public function publicStats()
+    {
+        $stats = [
+            'total_formations' => Formation::where('is_active', true)->count(),
+            'total_etudiants' => User::where('role', 'utilisateur')->count(),
+            'total_formateurs' => User::where('role', 'formateur')->count(),
+            'taux_satisfaction' => 98, // Valeur statique pour le moment ou calculée si avis implémentés
+        ];
+
+        return $this->successResponse($stats, 'Statistiques publiques récupérées');
     }
 
     /**
@@ -156,9 +208,8 @@ class DashboardController extends Controller
             ->orderBy('month')
             ->get()
             ->map(function ($item) {
-                $months = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
                 return [
-                    'mois' => $months[$item->month] . ' ' . $item->year,
+                    'mois' => self::MONTHS[$item->month] . ' ' . $item->year,
                     'inscriptions' => $item->count,
                 ];
             });
@@ -181,9 +232,8 @@ class DashboardController extends Controller
             ->orderBy('month')
             ->get()
             ->map(function ($item) {
-                $months = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
                 return [
-                    'mois' => $months[$item->month] . ' ' . $item->year,
+                    'mois' => self::MONTHS[$item->month] . ' ' . $item->year,
                     'revenus' => $item->total ?? 0,
                 ];
             });

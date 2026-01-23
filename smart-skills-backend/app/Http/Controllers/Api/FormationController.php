@@ -15,7 +15,9 @@ class FormationController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Formation::with(['horaires.formateur.user', 'horaires.salle']);
+        $query = Formation::with(['horaires' => function($q) {
+            $q->where('statut', 'planifie')->where('date_debut', '>=', now()->toDateString())->orderBy('date_debut');
+        }, 'horaires.formateur.user', 'horaires.salle']);
 
         // Filter by category
         if ($request->has('categorie') && $request->categorie) {
@@ -122,6 +124,9 @@ class FormationController extends Controller
     public function show(Formation $formation)
     {
         $formation->load([
+            'horaires' => function($q) {
+                $q->where('statut', 'planifie')->where('date_debut', '>=', now()->toDateString())->orderBy('date_debut');
+            },
             'horaires.formateur.user',
             'horaires.salle',
             'inscriptions' => function ($query) {
@@ -225,7 +230,9 @@ class FormationController extends Controller
     {
         $formations = Formation::active()
             ->featured()
-            ->with(['horaires.formateur.user'])
+            ->with(['horaires' => function($q) {
+                $q->where('statut', 'planifie')->where('date_debut', '>=', now()->toDateString())->orderBy('date_debut');
+            }, 'horaires.formateur.user'])
             ->take(6)
             ->get();
 
@@ -237,21 +244,33 @@ class FormationController extends Controller
      */
     public function statistics()
     {
+        // Consolidate basic counts and sums into one query
+        $formationStats = Formation::selectRaw("
+            COUNT(*) as total,
+            SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as actives,
+            SUM(CASE WHEN is_active = 0 THEN 1 ELSE 0 END) as inactives,
+            SUM(places_max) as places_totales,
+            SUM(places_disponibles) as places_disponibles,
+            SUM(CASE WHEN is_active = 1 THEN prix * (places_max - places_disponibles) ELSE 0 END) as revenus_potentiels
+        ")->first();
+
+        $parCategorie = Formation::groupBy('categorie')
+            ->selectRaw('categorie, count(*) as count')
+            ->pluck('count', 'categorie');
+
+        $parNiveau = Formation::groupBy('niveau')
+            ->selectRaw('niveau, count(*) as count')
+            ->pluck('count', 'niveau');
+
         $stats = [
-            'total' => Formation::count(),
-            'actives' => Formation::where('is_active', true)->count(),
-            'inactives' => Formation::where('is_active', false)->count(),
-            'places_totales' => Formation::sum('places_max'),
-            'places_disponibles' => Formation::sum('places_disponibles'),
-            'par_categorie' => Formation::groupBy('categorie')
-                ->selectRaw('categorie, count(*) as count')
-                ->pluck('count', 'categorie'),
-            'par_niveau' => Formation::groupBy('niveau')
-                ->selectRaw('niveau, count(*) as count')
-                ->pluck('count', 'niveau'),
-            'revenus_potentiels' => Formation::active()
-                ->selectRaw('SUM(prix * (places_max - places_disponibles)) as total')
-                ->value('total') ?? 0,
+            'total' => (int) $formationStats->total,
+            'actives' => (int) $formationStats->actives,
+            'inactives' => (int) $formationStats->inactives,
+            'places_totales' => (int) $formationStats->places_totales,
+            'places_disponibles' => (int) $formationStats->places_disponibles,
+            'par_categorie' => $parCategorie,
+            'par_niveau' => $parNiveau,
+            'revenus_potentiels' => (float) ($formationStats->revenus_potentiels ?? 0),
         ];
 
         return $this->successResponse($stats, 'Statistiques des formations');

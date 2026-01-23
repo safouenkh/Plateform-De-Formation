@@ -21,12 +21,23 @@ class Inscription extends Model
         'mode_paiement',
         'montant',
         'notes',
+        'certificat_path',
     ];
 
     protected $casts = [
         'date_inscription' => 'date',
         'montant' => 'decimal:2',
     ];
+
+    protected $appends = ['certificat_url'];
+
+    /**
+     * Get the certificat URL.
+     */
+    public function getCertificatUrlAttribute()
+    {
+        return $this->certificat_path ? asset('storage/' . $this->certificat_path) : null;
+    }
 
     /**
      * Boot the model

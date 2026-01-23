@@ -33,6 +33,9 @@ Route::get('/formations/{formation}', [FormationController::class, 'show']);
 // Certificate verification (public)
 Route::post('/certificats/verify', [CertificatController::class, 'verify']);
 
+// Dashboard routes (public)
+Route::get('/dashboard/public', [DashboardController::class, 'publicStats']);
+
 // Protected routes
 Route::middleware('auth:sanctum')->group(function () {
     
@@ -42,6 +45,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/user', [AuthController::class, 'user']);
         Route::put('/profile', [AuthController::class, 'updateProfile']);
         Route::put('/password', [AuthController::class, 'updatePassword']);
+        Route::post('/upload-document', [AuthController::class, 'uploadFormateurDocument']);
+        Route::delete('/documents/{documentId}', [AuthController::class, 'deleteFormateurDocument']);
         Route::post('/refresh-token', [AuthController::class, 'refreshToken']);
     });
 
@@ -69,6 +74,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/statistics', [InscriptionController::class, 'statistics'])->middleware('role:admin,formateur');
         Route::get('/{inscription}', [InscriptionController::class, 'show']);
         Route::put('/{inscription}/status', [InscriptionController::class, 'updateStatus'])->middleware('role:admin,formateur');
+        Route::post('/{inscription}/certificat', [InscriptionController::class, 'uploadCertificat'])->middleware('role:admin,formateur');
         Route::post('/{inscription}/cancel', [InscriptionController::class, 'cancel']);
         Route::delete('/{inscription}', [InscriptionController::class, 'destroy'])->middleware('role:admin');
     });
