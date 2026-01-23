@@ -40,7 +40,16 @@ const Profile = () => {
       toast.success('Mot de passe modifié avec succès');
       resetPassword();
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Erreur lors du changement de mot de passe');
+      const message = error.response?.data?.message;
+      const errors = error.response?.data?.errors;
+
+      if (errors) {
+        // Collect all error messages
+        const allErrors = Object.values(errors).flat();
+        allErrors.forEach(err => toast.error(err));
+      } else {
+        toast.error(message || 'Erreur lors du changement de mot de passe');
+      }
     } finally {
       setPasswordLoading(false);
     }
@@ -94,7 +103,7 @@ const Profile = () => {
       {/* Profile Form */}
       <div className="card">
         <h2 className="text-lg font-semibold text-secondary-800 mb-6">Informations personnelles</h2>
-        
+
         <form onSubmit={handleProfileSubmit(onProfileSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -132,7 +141,7 @@ const Profile = () => {
               <input
                 type="email"
                 className={`input pl-10 ${profileErrors.email ? 'input-error' : ''}`}
-                {...registerProfile('email', { 
+                {...registerProfile('email', {
                   required: 'L\'email est obligatoire',
                   pattern: {
                     value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
@@ -175,7 +184,7 @@ const Profile = () => {
       {/* Password Form */}
       <div className="card">
         <h2 className="text-lg font-semibold text-secondary-800 mb-6">Changer le mot de passe</h2>
-        
+
         <form onSubmit={handlePasswordSubmit(onPasswordSubmit)} className="space-y-4">
           <div>
             <label className="label">Mot de passe actuel</label>
@@ -206,7 +215,7 @@ const Profile = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 className={`input pl-10 ${passwordErrors.new_password ? 'input-error' : ''}`}
-                {...registerPassword('new_password', { 
+                {...registerPassword('new_password', {
                   required: 'Le nouveau mot de passe est obligatoire',
                   minLength: {
                     value: 8,
@@ -227,7 +236,7 @@ const Profile = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 className={`input pl-10 ${passwordErrors.password_confirmation ? 'input-error' : ''}`}
-                {...registerPassword('password_confirmation', { 
+                {...registerPassword('password_confirmation', {
                   required: 'La confirmation est obligatoire',
                   validate: value => value === newPassword || 'Les mots de passe ne correspondent pas'
                 })}

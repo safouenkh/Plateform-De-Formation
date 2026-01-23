@@ -15,7 +15,8 @@ const UserCertificats = () => {
   const loadCertificats = async () => {
     try {
       const response = await certificatsAPI.getMy();
-      const data = response.data?.data || response.data || [];
+      const result = response.data?.data;
+      const data = result?.data || result || response.data || [];
       setCertificats(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Erreur:', error);
@@ -30,7 +31,7 @@ const UserCertificats = () => {
     setDownloadingId(certificat.id);
     try {
       const response = await certificatsAPI.download(certificat.id);
-      
+
       // Créer un blob et télécharger
       const blob = new Blob([response.data], { type: 'application/pdf' });
       const url = window.URL.createObjectURL(blob);
@@ -41,7 +42,7 @@ const UserCertificats = () => {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      
+
       toast.success('Certificat téléchargé !');
     } catch (error) {
       toast.error('Erreur lors du téléchargement');

@@ -27,14 +27,19 @@ const UserDashboard = () => {
         recommandationsAPI.getMy().catch(() => ({ data: [] }))
       ]);
 
-      const inscriptions = inscRes.data.data || inscRes.data || [];
-      const certificats = certRes.data.data || certRes.data || [];
-      const recos = recoRes.data.data || recoRes.data || [];
+      const extractData = (res) => {
+        const result = res.data?.data;
+        return result?.data || result || res.data || [];
+      };
+
+      const inscriptions = extractData(inscRes);
+      const certificats = extractData(certRes);
+      const recos = extractData(recoRes);
 
       setStats({
         inscriptions: inscriptions.length,
         certificats: certificats.length,
-        enCours: inscriptions.filter(i => i.statut === 'confirmee').length
+        enCours: inscriptions.filter(i => i.statut === 'confirmee' || i.statut === 'en_attente').length
       });
 
       setRecentInscriptions(inscriptions.slice(0, 3));
@@ -210,8 +215,8 @@ const UserDashboard = () => {
           </div>
           <div className="space-y-4">
             {recommandations.map(reco => (
-              <Link 
-                key={reco.id} 
+              <Link
+                key={reco.id}
                 to={`/formations/${reco.formation_id}`}
                 className="flex items-center justify-between p-4 bg-primary-50 rounded-lg hover:bg-primary-100 transition-colors"
               >

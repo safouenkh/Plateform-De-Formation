@@ -21,7 +21,8 @@ const UserInscriptions = () => {
   const loadInscriptions = async () => {
     try {
       const response = await inscriptionsAPI.getMy();
-      const data = response.data?.data || response.data || [];
+      const result = response.data?.data;
+      const data = result?.data || result || response.data || [];
       setInscriptions(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Erreur:', error);
@@ -85,7 +86,7 @@ const UserInscriptions = () => {
       case 'confirmee':
         return 'Confirmée';
       case 'en_attente':
-        return 'En attente';
+        return 'En attente de paiement';
       case 'annulee':
         return 'Annulée';
       case 'terminee':
@@ -153,13 +154,13 @@ const UserInscriptions = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Link 
+                  <Link
                     to={`/formations/${inscription.formation_id}`}
                     className="btn btn-secondary text-sm flex items-center gap-1"
                   >
                     <FiEye /> Voir
                   </Link>
-                  
+
                   {inscription.statut === 'en_attente' && (
                     <>
                       <button
@@ -202,7 +203,7 @@ const UserInscriptions = () => {
           <div className="bg-white rounded-2xl w-full max-w-md p-6 animate-fadeIn">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold text-secondary-800">Paiement</h2>
-              <button 
+              <button
                 onClick={() => {
                   setShowPaymentModal(false);
                   setSelectedInscription(null);

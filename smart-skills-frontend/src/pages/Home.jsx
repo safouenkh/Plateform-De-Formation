@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, memo } from 'react';
 import { Link } from 'react-router-dom';
 import { formationsAPI, inscriptionsAPI, certificatsAPI, recommandationsAPI, dashboardAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { 
-  FiArrowRight, FiBook, FiUsers, FiAward, FiClock, FiStar, 
+import { getNiveauColor, getNiveauLabel, getStatutColor, getStatutLabel } from '../utils/utils';
+import {
+  FiArrowRight, FiBook, FiUsers, FiAward, FiClock, FiStar,
   FiCalendar, FiHelpCircle, FiCheckCircle, FiTrendingUp,
   FiMapPin, FiDollarSign
 } from 'react-icons/fi';
@@ -20,7 +21,8 @@ const VisitorHome = () => {
   const loadFeaturedFormations = async () => {
     try {
       const response = await formationsAPI.getAll({ is_featured: true, limit: 6 });
-      const data = response.data?.data || response.data || [];
+      const result = response.data?.data;
+      const data = result?.data || result || response.data || [];
       setFeaturedFormations(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Erreur chargement formations:', error);
@@ -53,24 +55,6 @@ const VisitorHome = () => {
     }
   ];
 
-  const getNiveauColor = (niveau) => {
-    switch (niveau) {
-      case 'debutant': return 'bg-green-100 text-green-800';
-      case 'intermediaire': return 'bg-yellow-100 text-yellow-800';
-      case 'avance': return 'bg-red-100 text-red-800';
-      default: return 'bg-secondary-100 text-secondary-800';
-    }
-  };
-
-  const getNiveauLabel = (niveau) => {
-    switch (niveau) {
-      case 'debutant': return 'Débutant';
-      case 'intermediaire': return 'Intermédiaire';
-      case 'avance': return 'Avancé';
-      default: return niveau;
-    }
-  };
-
   return (
     <div>
       {/* Hero Section */}
@@ -82,7 +66,7 @@ const VisitorHome = () => {
               <span className="text-primary-200">Smart Skills</span>
             </h1>
             <p className="text-xl text-primary-100 mb-8">
-              Formations professionnelles en développement web. 
+              Formations professionnelles en développement web.
               HTML, CSS, JavaScript, React, PHP, Laravel et plus encore.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -181,8 +165,8 @@ const VisitorHome = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {featuredFormations.slice(0, 6).map((formation) => (
-                <Link 
-                  key={formation.id} 
+                <Link
+                  key={formation.id}
                   to={`/formations/${formation.id}`}
                   className="card card-hover group"
                 >
@@ -270,10 +254,15 @@ const StudentHome = ({ user }) => {
         formationsAPI.getAll({ is_featured: true, limit: 4 }).catch(() => ({ data: [] }))
       ]);
 
-      const inscriptions = inscRes.data.data || inscRes.data || [];
-      const certificats = certRes.data.data || certRes.data || [];
-      const recos = recoRes.data.data || recoRes.data || [];
-      const formations = formRes.data.data || formRes.data || [];
+      const extractData = (res) => {
+        const result = res.data?.data;
+        return result?.data || result || res.data || [];
+      };
+
+      const inscriptions = extractData(inscRes);
+      const certificats = extractData(certRes);
+      const recos = extractData(recoRes);
+      const formations = extractData(formRes);
 
       setStats({
         inscriptions: inscriptions.length,
@@ -288,26 +277,6 @@ const StudentHome = ({ user }) => {
       console.error('Erreur chargement dashboard:', error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const getStatutColor = (statut) => {
-    switch (statut) {
-      case 'confirmee': return 'bg-green-100 text-green-800';
-      case 'en_attente': return 'bg-yellow-100 text-yellow-800';
-      case 'annulee': return 'bg-red-100 text-red-800';
-      case 'terminee': return 'bg-blue-100 text-blue-800';
-      default: return 'bg-secondary-100 text-secondary-800';
-    }
-  };
-
-  const getStatutLabel = (statut) => {
-    switch (statut) {
-      case 'confirmee': return 'Confirmée';
-      case 'en_attente': return 'En attente';
-      case 'annulee': return 'Annulée';
-      case 'terminee': return 'Terminée';
-      default: return statut;
     }
   };
 
@@ -454,8 +423,8 @@ const StudentHome = ({ user }) => {
                   <span className="font-bold">{stats.certificats}</span>
                 </div>
                 <div className="w-full bg-primary-400 rounded-full h-2">
-                  <div 
-                    className="bg-white rounded-full h-2 transition-all" 
+                  <div
+                    className="bg-white rounded-full h-2 transition-all"
                     style={{ width: stats.inscriptions > 0 ? `${(stats.certificats / stats.inscriptions) * 100}%` : '0%' }}
                   ></div>
                 </div>
@@ -658,7 +627,7 @@ const FormateurHome = ({ user }) => {
                   Voir tout <FiArrowRight className="ml-1" size={14} />
                 </Link>
               </div>
-              
+
               <div className="space-y-4">
                 <div className="flex items-center gap-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
                   <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
@@ -670,7 +639,7 @@ const FormateurHome = ({ user }) => {
                   </div>
                   <span className="badge bg-blue-100 text-blue-800">8 inscrits</span>
                 </div>
-                
+
                 <div className="flex items-center gap-4 p-4 bg-secondary-50 rounded-xl">
                   <div className="w-12 h-12 bg-secondary-100 rounded-lg flex items-center justify-center">
                     <FiCalendar className="text-secondary-600" size={24} />

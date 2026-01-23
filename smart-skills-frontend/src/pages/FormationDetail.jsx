@@ -3,17 +3,20 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { formationsAPI, inscriptionsAPI, horairesAPI, paiementsAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
-import { 
-  FiArrowLeft, FiClock, FiUsers, FiCalendar, FiCheck, 
+import {
+  FiArrowLeft, FiClock, FiUsers, FiCalendar, FiCheck,
   FiMapPin, FiBook, FiStar, FiUser, FiCreditCard, FiDollarSign,
   FiAlertCircle, FiCheckCircle, FiLoader, FiLock, FiShield
 } from 'react-icons/fi';
+import {
+  formatDate, formatPrice, getNiveauColor, getNiveauLabel
+} from '../utils/utils';
 
 const FormationDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
-  
+
   const [formation, setFormation] = useState(null);
   const [horaires, setHoraires] = useState([]);
   const [selectedHoraire, setSelectedHoraire] = useState(null);
@@ -21,11 +24,11 @@ const FormationDetail = () => {
   const [loading, setLoading] = useState(true);
   const [inscriptionLoading, setInscriptionLoading] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  
+
   // Nouveaux états pour la gestion de l'inscription existante
   const [existingInscription, setExistingInscription] = useState(null);
   const [checkingInscription, setCheckingInscription] = useState(false);
-  
+
   // États pour le flux de paiement
   const [paymentStep, setPaymentStep] = useState(1); // 1: choix, 2: détails carte, 3: confirmation
   const [cardInfo, setCardInfo] = useState({
@@ -50,17 +53,18 @@ const FormationDetail = () => {
 
   const checkExistingInscription = async () => {
     if (!isAuthenticated || !user || user.role !== 'utilisateur') return;
-    
+
     setCheckingInscription(true);
     try {
       const response = await inscriptionsAPI.getMy();
-      const inscriptions = response.data.data || response.data || [];
-      
+      const result = response.data?.data;
+      const inscriptions = result?.data || result || response.data || [];
+
       // Chercher une inscription pour cette formation qui n'est pas annulée
-      const existing = inscriptions.find(
+      const existing = Array.isArray(inscriptions) ? inscriptions.find(
         ins => ins.formation_id == id && ins.statut !== 'annulee'
-      );
-      
+      ) : null;
+
       setExistingInscription(existing || null);
     } catch (error) {
       console.error('Erreur vérification inscription:', error);
@@ -75,7 +79,7 @@ const FormationDetail = () => {
         formationsAPI.getById(id),
         horairesAPI.getByFormation(id).catch(() => ({ data: [] }))
       ]);
-      
+
       setFormation(formationRes.data.data || formationRes.data);
       // Filtrer pour ne garder que les sessions futures avec statut 'planifie'
       const allHoraires = horairesRes.data.data || horairesRes.data || [];
@@ -93,16 +97,7 @@ const FormationDetail = () => {
     }
   };
 
-  // Formater la date en français
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('fr-FR', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    });
-  };
+
 
   // Formater l'heure
   const formatTime = (timeString) => {
@@ -178,18 +173,18 @@ const FormationDetail = () => {
   // Valider les informations de carte
   const isCardValid = () => {
     return cardInfo.numero.replace(/\s/g, '').length === 16 &&
-           cardInfo.nom.length >= 3 &&
-           cardInfo.expiration.length === 5 &&
-           cardInfo.cvv.length >= 3;
+      cardInfo.nom.length >= 3 &&
+      cardInfo.expiration.length === 5 &&
+      cardInfo.cvv.length >= 3;
   };
 
   // Simuler le paiement en ligne
   const processOnlinePayment = async () => {
     setProcessingPayment(true);
-    
+
     // Simulation d'un délai de traitement
     await new Promise(resolve => setTimeout(resolve, 2000));
-    
+
     try {
       // Créer l'inscription
       const inscriptionRes = await inscriptionsAPI.create({
@@ -197,13 +192,13 @@ const FormationDetail = () => {
         horaire_id: selectedHoraire,
         mode_paiement: 'en_ligne'
       });
-      
+
       setPaymentSuccess(true);
       setPaymentStep(3);
-      
+
       // Recharger pour mettre à jour l'état
       await checkExistingInscription();
-      
+
     } catch (error) {
       const message = error.response?.data?.message || 'Erreur lors du paiement';
       toast.error(message);
@@ -214,20 +209,20 @@ const FormationDetail = () => {
   // Inscription avec paiement sur place
   const processOnSitePayment = async () => {
     setInscriptionLoading(true);
-    
+
     try {
       await inscriptionsAPI.create({
         formation_id: formation.id,
         horaire_id: selectedHoraire,
         mode_paiement: 'sur_place'
       });
-      
+
       setPaymentSuccess(true);
       setPaymentStep(3);
-      
+
       // Recharger pour mettre à jour l'état
       await checkExistingInscription();
-      
+
     } catch (error) {
       const message = error.response?.data?.message || 'Erreur lors de l\'inscription';
       toast.error(message);
@@ -249,31 +244,7 @@ const FormationDetail = () => {
     }
   };
 
-  const getNiveauColor = (niveau) => {
-    switch (niveau) {
-      case 'debutant':
-        return 'bg-green-100 text-green-800';
-      case 'intermediaire':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'avance':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-secondary-100 text-secondary-800';
-    }
-  };
 
-  const getNiveauLabel = (niveau) => {
-    switch (niveau) {
-      case 'debutant':
-        return 'Débutant';
-      case 'intermediaire':
-        return 'Intermédiaire';
-      case 'avance':
-        return 'Avancé';
-      default:
-        return niveau;
-    }
-  };
 
   if (loading) {
     return (
@@ -292,8 +263,8 @@ const FormationDetail = () => {
       {/* Header */}
       <div className="bg-gradient-to-br from-primary-600 to-primary-800 text-white py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Link 
-            to="/formations" 
+          <Link
+            to="/formations"
             className="inline-flex items-center gap-2 text-primary-200 hover:text-white mb-6"
           >
             <FiArrowLeft /> Retour au catalogue
@@ -329,21 +300,20 @@ const FormationDetail = () => {
             {/* Prix Card */}
             <div className="bg-white rounded-2xl p-6 text-secondary-800 w-full lg:w-80 shadow-xl">
               <div className="text-center mb-6">
-                <p className="text-4xl font-bold text-primary-600">{formation.prix} €</p>
+                <p className="text-4xl font-bold text-primary-600">{formatPrice(formation.prix)}</p>
                 <p className="text-secondary-500">TTC</p>
               </div>
 
               {/* Indicateur de places disponibles */}
-              <div className={`flex items-center gap-2 p-3 rounded-lg mb-4 ${
-                formation.places_disponibles > 5 
-                  ? 'bg-green-50 text-green-700' 
-                  : formation.places_disponibles > 0 
-                    ? 'bg-orange-50 text-orange-700'
-                    : 'bg-red-50 text-red-700'
-              }`}>
+              <div className={`flex items-center gap-2 p-3 rounded-lg mb-4 ${formation.places_disponibles > 5
+                ? 'bg-green-50 text-green-700'
+                : formation.places_disponibles > 0
+                  ? 'bg-orange-50 text-orange-700'
+                  : 'bg-red-50 text-red-700'
+                }`}>
                 <FiUsers />
                 <span className="font-medium">
-                  {formation.places_disponibles > 0 
+                  {formation.places_disponibles > 0
                     ? `${formation.places_disponibles} place${formation.places_disponibles > 1 ? 's' : ''} disponible${formation.places_disponibles > 1 ? 's' : ''}`
                     : 'Complet'}
                 </span>
@@ -360,24 +330,24 @@ const FormationDetail = () => {
                       <div>
                         <p className="font-semibold text-green-800">Vous êtes inscrit !</p>
                         <p className="text-sm text-green-600">
-                          Statut: {existingInscription.statut === 'en_attente' ? 'En attente de paiement' : 
-                                   existingInscription.statut === 'confirmee' ? 'Confirmée' : 
-                                   existingInscription.statut === 'terminee' ? 'Terminée' : existingInscription.statut}
+                          Statut: {existingInscription.statut === 'en_attente' ? 'En attente de paiement' :
+                            existingInscription.statut === 'confirmee' ? 'Confirmée' :
+                              existingInscription.statut === 'terminee' ? 'Terminée' : existingInscription.statut}
                         </p>
                       </div>
                     </div>
-                    
-                    {existingInscription.mode_paiement === 'sur_place' && existingInscription.statut === 'confirmee' && (
+
+                    {existingInscription.mode_paiement === 'sur_place' && (existingInscription.statut === 'confirmee' || existingInscription.statut === 'en_attente') && (
                       <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mt-3 text-sm">
                         <p className="text-yellow-800 font-medium flex items-center gap-2">
-                          <FiDollarSign /> Paiement sur place
+                          <FiDollarSign /> Paiement sur place (En attente)
                         </p>
                         <p className="text-yellow-700 mt-1">
-                          N'oubliez pas de régler {formation.prix} € le jour de la formation.
+                          N'oubliez pas de régler {formatPrice(formation.prix)} le jour de la formation.
                         </p>
                       </div>
                     )}
-                    
+
                     {existingInscription.mode_paiement === 'en_ligne' && existingInscription.statut === 'en_attente' && (
                       <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 mt-3 text-sm">
                         <p className="text-orange-800 font-medium flex items-center gap-2">
@@ -388,7 +358,7 @@ const FormationDetail = () => {
                         </p>
                       </div>
                     )}
-                    
+
                     <button
                       onClick={() => navigate('/user/inscriptions')}
                       className="btn btn-secondary w-full mt-4 py-2"
@@ -562,13 +532,12 @@ const FormationDetail = () => {
                 </h3>
                 <div className="space-y-3">
                   {horaires.map(horaire => (
-                    <div 
-                      key={horaire.id} 
-                      className={`p-3 border rounded-lg text-sm cursor-pointer transition-all ${
-                        selectedHoraire == horaire.id 
-                          ? 'border-primary-500 bg-primary-50' 
-                          : 'border-secondary-200 hover:border-primary-300'
-                      }`}
+                    <div
+                      key={horaire.id}
+                      className={`p-3 border rounded-lg text-sm cursor-pointer transition-all ${selectedHoraire == horaire.id
+                        ? 'border-primary-500 bg-primary-50'
+                        : 'border-secondary-200 hover:border-primary-300'
+                        }`}
                       onClick={() => setSelectedHoraire(horaire.id.toString())}
                     >
                       <p className="font-medium text-secondary-800">
@@ -628,25 +597,22 @@ const FormationDetail = () => {
       {showPaymentModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
-            
+
             {/* Indicateur d'étapes */}
             <div className="flex items-center justify-center mb-6">
               <div className="flex items-center gap-2">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                  paymentStep >= 1 ? 'bg-primary-600 text-white' : 'bg-secondary-200 text-secondary-500'
-                }`}>
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${paymentStep >= 1 ? 'bg-primary-600 text-white' : 'bg-secondary-200 text-secondary-500'
+                  }`}>
                   {paymentStep > 1 ? <FiCheck size={16} /> : '1'}
                 </div>
                 <div className={`w-12 h-1 ${paymentStep >= 2 ? 'bg-primary-600' : 'bg-secondary-200'}`}></div>
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                  paymentStep >= 2 ? 'bg-primary-600 text-white' : 'bg-secondary-200 text-secondary-500'
-                }`}>
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${paymentStep >= 2 ? 'bg-primary-600 text-white' : 'bg-secondary-200 text-secondary-500'
+                  }`}>
                   {paymentStep > 2 ? <FiCheck size={16} /> : '2'}
                 </div>
                 <div className={`w-12 h-1 ${paymentStep >= 3 ? 'bg-primary-600' : 'bg-secondary-200'}`}></div>
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                  paymentStep >= 3 ? 'bg-primary-600 text-white' : 'bg-secondary-200 text-secondary-500'
-                }`}>
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${paymentStep >= 3 ? 'bg-primary-600 text-white' : 'bg-secondary-200 text-secondary-500'
+                  }`}>
                   {paymentStep >= 3 ? <FiCheck size={16} /> : '3'}
                 </div>
               </div>
@@ -684,18 +650,17 @@ const FormationDetail = () => {
                   <hr className="my-2 border-secondary-200" />
                   <div className="flex justify-between items-center">
                     <span className="font-semibold text-secondary-800">Total à payer</span>
-                    <span className="text-xl font-bold text-primary-600">{formation.prix} €</span>
+                    <span className="text-xl font-bold text-primary-600">{formatPrice(formation.prix)}</span>
                   </div>
                 </div>
 
                 {/* Options de paiement */}
                 <div className="space-y-3 mb-6">
-                  <label 
-                    className={`flex items-center gap-4 p-4 border-2 rounded-xl cursor-pointer transition-all ${
-                      modePaiement === 'en_ligne' 
-                        ? 'border-primary-500 bg-primary-50' 
-                        : 'border-secondary-200 hover:border-primary-300'
-                    }`}
+                  <label
+                    className={`flex items-center gap-4 p-4 border-2 rounded-xl cursor-pointer transition-all ${modePaiement === 'en_ligne'
+                      ? 'border-primary-500 bg-primary-50'
+                      : 'border-secondary-200 hover:border-primary-300'
+                      }`}
                   >
                     <input
                       type="radio"
@@ -716,12 +681,11 @@ const FormationDetail = () => {
                     </div>
                   </label>
 
-                  <label 
-                    className={`flex items-center gap-4 p-4 border-2 rounded-xl cursor-pointer transition-all ${
-                      modePaiement === 'sur_place' 
-                        ? 'border-primary-500 bg-primary-50' 
-                        : 'border-secondary-200 hover:border-primary-300'
-                    }`}
+                  <label
+                    className={`flex items-center gap-4 p-4 border-2 rounded-xl cursor-pointer transition-all ${modePaiement === 'sur_place'
+                      ? 'border-primary-500 bg-primary-50'
+                      : 'border-secondary-200 hover:border-primary-300'
+                      }`}
                   >
                     <input
                       type="radio"
@@ -793,7 +757,7 @@ const FormationDetail = () => {
                         className="input pl-12"
                         placeholder="1234 5678 9012 3456"
                         value={cardInfo.numero}
-                        onChange={(e) => setCardInfo({...cardInfo, numero: formatCardNumber(e.target.value)})}
+                        onChange={(e) => setCardInfo({ ...cardInfo, numero: formatCardNumber(e.target.value) })}
                         maxLength={19}
                       />
                       <FiCreditCard className="absolute left-4 top-1/2 -translate-y-1/2 text-secondary-400" />
@@ -807,7 +771,7 @@ const FormationDetail = () => {
                       className="input"
                       placeholder="JEAN DUPONT"
                       value={cardInfo.nom}
-                      onChange={(e) => setCardInfo({...cardInfo, nom: e.target.value.toUpperCase()})}
+                      onChange={(e) => setCardInfo({ ...cardInfo, nom: e.target.value.toUpperCase() })}
                     />
                   </div>
 
@@ -819,7 +783,7 @@ const FormationDetail = () => {
                         className="input"
                         placeholder="MM/AA"
                         value={cardInfo.expiration}
-                        onChange={(e) => setCardInfo({...cardInfo, expiration: formatExpiration(e.target.value)})}
+                        onChange={(e) => setCardInfo({ ...cardInfo, expiration: formatExpiration(e.target.value) })}
                         maxLength={5}
                       />
                     </div>
@@ -831,7 +795,7 @@ const FormationDetail = () => {
                           className="input pl-10"
                           placeholder="•••"
                           value={cardInfo.cvv}
-                          onChange={(e) => setCardInfo({...cardInfo, cvv: e.target.value.replace(/\D/g, '')})}
+                          onChange={(e) => setCardInfo({ ...cardInfo, cvv: e.target.value.replace(/\D/g, '') })}
                           maxLength={4}
                         />
                         <FiLock className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary-400" />
@@ -888,13 +852,13 @@ const FormationDetail = () => {
                 <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
                   <FiCheckCircle className="text-green-500" size={48} />
                 </div>
-                
+
                 <h3 className="text-2xl font-bold text-secondary-800 mb-2">
                   {modePaiement === 'en_ligne' ? 'Paiement réussi !' : 'Inscription confirmée !'}
                 </h3>
-                
+
                 <p className="text-secondary-500 mb-6">
-                  {modePaiement === 'en_ligne' 
+                  {modePaiement === 'en_ligne'
                     ? 'Votre paiement a été accepté et votre inscription est confirmée.'
                     : 'Votre place est réservée. N\'oubliez pas de régler sur place.'}
                 </p>
@@ -937,7 +901,7 @@ const FormationDetail = () => {
                     <p className="text-yellow-800 text-sm flex items-start gap-2">
                       <FiAlertCircle className="flex-shrink-0 mt-0.5" />
                       <span>
-                        <strong>Rappel :</strong> Vous devrez régler {formation.prix} € le jour de la formation. 
+                        <strong>Rappel :</strong> Vous devrez régler {formation.prix} € le jour de la formation.
                         Moyens de paiement acceptés : espèces, carte bancaire, chèque.
                       </span>
                     </p>

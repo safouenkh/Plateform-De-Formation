@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formationsAPI } from '../services/api';
+import { getNiveauColor, getNiveauLabel } from '../utils/utils';
 import { FiSearch, FiFilter, FiBook, FiClock, FiUsers, FiX } from 'react-icons/fi';
-
 const Formations = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [formations, setFormations] = useState([]);
@@ -15,7 +15,7 @@ const Formations = () => {
   const [showFilters, setShowFilters] = useState(false);
 
   const categories = [
-    'HTML/CSS', 'JavaScript', 'React', 'PHP', 'Laravel', 
+    'HTML/CSS', 'JavaScript', 'React', 'PHP', 'Laravel',
     'SQL', 'Node.js', 'TypeScript', 'Full Stack', 'Git'
   ];
 
@@ -38,7 +38,9 @@ const Formations = () => {
       if (filters.niveau) params.niveau = filters.niveau;
 
       const response = await formationsAPI.getAll(params);
-      const data = response.data?.data || response.data || [];
+      // Laravel pagination returns data inside response.data.data.data
+      const result = response.data?.data;
+      const data = result?.data || result || response.data || [];
       setFormations(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Erreur chargement formations:', error);
@@ -48,7 +50,7 @@ const Formations = () => {
     }
   };
 
-  const handleFilterChange = (key, value) => {
+  const handleFilterChange = useCallback((key, value) => {
     const newFilters = { ...filters, [key]: value };
     setFilters(newFilters);
 
@@ -58,32 +60,23 @@ const Formations = () => {
       if (v) params.set(k, v);
     });
     setSearchParams(params);
-  };
+  }, [filters, setSearchParams]);
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setFilters({ search: '', categorie: '', niveau: '' });
     setSearchParams({});
-  };
+  }, [setSearchParams]);
 
-  const hasActiveFilters = filters.search || filters.categorie || filters.niveau;
+  const hasActiveFilters = useMemo(() =>
+    filters.search || filters.categorie || filters.niveau,
+    [filters]
+  );
 
-  const getNiveauColor = (niveau) => {
-    switch (niveau) {
-      case 'debutant':
-        return 'bg-green-100 text-green-800';
-      case 'intermediaire':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'avance':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-secondary-100 text-secondary-800';
-    }
-  };
-
-  const getNiveauLabel = (niveau) => {
+  // Use local getNiveauLabel that leverages the niveaux array for this component
+  const getLocalNiveauLabel = useCallback((niveau) => {
     const found = niveaux.find(n => n.value === niveau);
-    return found ? found.label : niveau;
-  };
+    return found ? found.label : getNiveauLabel(niveau);
+  }, []);
 
   return (
     <div className="min-h-screen bg-secondary-50">
@@ -289,18 +282,18 @@ const Formations = () => {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {formations.map((formation) => (
-                  <Link 
-                    key={formation.id} 
+                  <Link
+                    key={formation.id}
                     to={`/formations/${formation.id}`}
                     className="card card-hover group"
                   >
                     <div className="h-32 bg-gradient-to-br from-primary-400 to-primary-600 rounded-lg mb-4 flex items-center justify-center">
                       <FiBook className="text-white opacity-50" size={40} />
                     </div>
-                    
+
                     <div className="flex items-center gap-2 mb-2">
                       <span className={`badge ${getNiveauColor(formation.niveau)}`}>
-                        {getNiveauLabel(formation.niveau)}
+                        {getLocalNiveauLabel(formation.niveau)}
                       </span>
                       <span className="badge badge-secondary">{formation.categorie}</span>
                       {formation.is_featured && (
@@ -311,7 +304,7 @@ const Formations = () => {
                     <h3 className="text-lg font-semibold text-secondary-800 mb-2 group-hover:text-primary-600 transition-colors">
                       {formation.titre}
                     </h3>
-                    
+
                     <p className="text-secondary-600 text-sm mb-4 line-clamp-2">
                       {formation.description}
                     </p>

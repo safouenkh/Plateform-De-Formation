@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardAPI } from '../../services/api';
-import { 
+import {
   Chart as ChartJS,
   CategoryScale,
   LinearScale,
@@ -75,7 +75,7 @@ const AdminDashboard = () => {
     ]
   });
 
-  const barChartData = {
+  const barChartData = useMemo(() => ({
     labels: stats.inscriptionsByMonth?.map(i => i.month) || [],
     datasets: [
       {
@@ -85,9 +85,9 @@ const AdminDashboard = () => {
         borderRadius: 8,
       }
     ]
-  };
+  }), [stats.inscriptionsByMonth]);
 
-  const doughnutChartData = {
+  const doughnutChartData = useMemo(() => ({
     labels: stats.formationsByCategory?.map(f => f.category) || [],
     datasets: [
       {
@@ -102,7 +102,7 @@ const AdminDashboard = () => {
         borderWidth: 0,
       }
     ]
-  };
+  }), [stats.formationsByCategory]);
 
   if (loading) {
     return (
@@ -177,8 +177,8 @@ const AdminDashboard = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">
           <h2 className="text-lg font-semibold text-secondary-800 mb-6">Inscriptions par mois</h2>
-          <Bar 
-            data={barChartData} 
+          <Bar
+            data={barChartData}
             options={{
               responsive: true,
               plugins: {
@@ -187,14 +187,14 @@ const AdminDashboard = () => {
               scales: {
                 y: { beginAtZero: true }
               }
-            }} 
+            }}
           />
         </div>
 
         <div className="card">
           <h2 className="text-lg font-semibold text-secondary-800 mb-6">Répartition par catégorie</h2>
           <div className="max-w-xs mx-auto">
-            <Doughnut 
+            <Doughnut
               data={doughnutChartData}
               options={{
                 responsive: true,

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Mail\BienvenuePlateforme;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
@@ -58,6 +60,14 @@ class AuthController extends Controller
         ]);
 
         $token = $user->createToken('auth_token')->plainTextToken;
+
+        // Envoyer l'email de bienvenue
+        try {
+            Mail::to($user->email)->send(new BienvenuePlateforme($user));
+        } catch (\Exception $e) {
+            // Log l'erreur mais ne bloque pas l'inscription
+            \Log::error('Échec de l\'envoi de l\'email de bienvenue: ' . $e->getMessage());
+        }
 
         return $this->successResponse([
             'user' => $user,
