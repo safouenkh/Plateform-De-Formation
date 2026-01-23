@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { inscriptionsAPI, certificatsAPI, recommandationsAPI } from '../../services/api';
-import { FiBook, FiAward, FiClock, FiArrowRight, FiHelpCircle } from 'react-icons/fi';
+import { FiBook, FiAward, FiClock, FiArrowRight, FiHelpCircle, FiCalendar } from 'react-icons/fi';
 
 const UserDashboard = () => {
   const { user } = useAuth();
@@ -196,6 +196,11 @@ const UserDashboard = () => {
                   </h3>
                   <p className="text-sm text-secondary-500">
                     Inscrit le {new Date(inscription.created_at).toLocaleDateString('fr-FR')}
+                    {inscription.horaire && (
+                      <span className="block text-primary-600 font-medium">
+                        Session: {new Date(inscription.horaire.date_debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à {inscription.horaire.heure_debut.split(':').slice(0, 2).join(':')}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <span className={`badge ${getStatutColor(inscription.statut)}`}>

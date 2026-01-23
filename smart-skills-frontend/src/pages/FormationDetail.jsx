@@ -294,6 +294,11 @@ const FormationDetail = () => {
                 <span className="flex items-center gap-2">
                   <FiUsers /> {formation.places_disponibles} places disponibles
                 </span>
+                {horaires.length > 0 && (
+                  <span className="flex items-center gap-2">
+                    <FiCalendar /> Prochaine session: {formatDate(horaires[0].date_debut)}
+                  </span>
+                )}
               </div>
             </div>
 

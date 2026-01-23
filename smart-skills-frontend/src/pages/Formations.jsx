@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formationsAPI } from '../services/api';
 import { getNiveauColor, getNiveauLabel } from '../utils/utils';
-import { FiSearch, FiFilter, FiBook, FiClock, FiUsers, FiX } from 'react-icons/fi';
+import { FiSearch, FiFilter, FiBook, FiClock, FiUsers, FiX, FiCalendar, FiArrowRight } from 'react-icons/fi';
 const Formations = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [formations, setFormations] = useState([]);
@@ -309,8 +309,8 @@ const Formations = () => {
                       {formation.description}
                     </p>
 
-                    <div className="flex items-center justify-between pt-4 border-t border-secondary-100">
-                      <div className="flex items-center gap-4 text-secondary-500 text-sm">
+                    <div className="flex flex-col gap-2 w-full mt-3">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-secondary-500 text-xs">
                         <span className="flex items-center gap-1">
                           <FiClock /> {formation.duree_heures}h
                         </span>
@@ -318,9 +318,34 @@ const Formations = () => {
                           <FiUsers /> {formation.places_disponibles} places
                         </span>
                       </div>
-                      <p className="text-xl font-bold text-primary-600">
-                        {formation.prix} €
-                      </p>
+                      {formation.horaires && formation.horaires.length > 0 ? (
+                        <div className="flex items-center gap-2 bg-primary-50 px-3 py-1.5 rounded-lg border border-primary-100">
+                          <FiCalendar className="text-primary-600" size={14} />
+                          <div className="text-xs">
+                            <p className="font-bold text-primary-700">
+                              {new Date(formation.horaires[0].date_debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}
+                            </p>
+                            <p className="text-primary-600 opacity-80">
+                              {formation.horaires[0].heure_debut.split(':').slice(0, 2).join(':')} - {formation.horaires[0].heure_fin.split(':').slice(0, 2).join(':')}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 bg-secondary-50 px-3 py-1.5 rounded-lg border border-secondary-100">
+                          <FiCalendar className="text-secondary-400" size={14} />
+                          <span className="text-xs text-secondary-500 font-medium italic">
+                            Sessions prochainement disponibles
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between mt-1">
+                        <p className="text-xl font-bold text-primary-600">
+                          {formation.prix} €
+                        </p>
+                        <span className="text-primary-600 text-sm font-medium flex items-center gap-1 group-hover:gap-2 transition-all">
+                          Détails <FiArrowRight size={14} />
+                        </span>
+                      </div>
                     </div>
                   </Link>
                 ))}

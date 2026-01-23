@@ -8,7 +8,7 @@ const api = axios.create({
     'Content-Type': 'application/json',
     'Accept': 'application/json',
   },
-  timeout: 5000,
+  timeout: 30000,
 });
 
 // Intercepteur pour ajouter le token
@@ -46,7 +46,8 @@ export const authAPI = {
     return response;
   },
   register: async (data) => {
-    const response = await api.post('/auth/register', data);
+    const config = data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
+    const response = await api.post('/auth/register', data, config);
     // Normaliser la réponse (l'API retourne { success, data: { user, token } })
     if (response.data.data) {
       return { data: response.data.data };
@@ -63,8 +64,20 @@ export const authAPI = {
     }
     return response;
   },
-  updateProfile: (data) => api.put('/auth/profile', data),
+  updateProfile: (data) => {
+    const config = data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
+    // Si c'est du FormData et qu'on veut faire un PUT, Laravel préfère souvent POST avec _method=PUT
+    if (data instanceof FormData) {
+      data.append('_method', 'PUT');
+      return api.post('/auth/profile', data, config);
+    }
+    return api.put('/auth/profile', data, config);
+  },
   changePassword: (data) => api.put('/auth/password', data),
+  uploadDocument: (formData) => api.post('/auth/upload-document', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }),
+  deleteDocument: (id) => api.delete(`/auth/documents/${id}`),
 };
 
 // Formations
@@ -107,7 +120,14 @@ export const inscriptionsAPI = {
   delete: (id) => api.delete(`/inscriptions/${id}`),
   getMy: (params) => api.get('/inscriptions', { params }),
   getMine: function (params) { return this.getMy(params); },
-  updateStatus: (id, status) => api.patch(`/inscriptions/${id}/status`, { status }),
+  updateStatus: (id, status) => api.put(`/inscriptions/${id}/status`, { status }),
+  uploadCertificat: (id, file) => {
+    const formData = new FormData();
+    formData.append('certificat', file);
+    return api.post(`/inscriptions/${id}/certificat`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+  },
 };
 
 // Paiements
@@ -143,10 +163,11 @@ export const recommandationsAPI = {
   },
   submit: async (reponses) => {
     const response = await api.post('/recommandations/submit', { reponses });
-    if (response.data.data) {
-      return { data: { recommandations: response.data.data.recommandations || response.data.data } };
+    // L'API retourne { success, data: { recommandation, formations, analyse } }
+    if (response.data.data?.formations) {
+      return { data: { recommandations: response.data.data.formations } };
     }
-    return { data: { recommandations: response.data.recommandations || response.data } };
+    return { data: { recommandations: response.data.data || response.data } };
   },
   getHistory: () => api.get('/recommandations/history'),
   getMy: function () { return this.getHistory(); },
@@ -180,6 +201,7 @@ export const dashboardAPI = {
   getAdminStats: () => api.get('/dashboard/admin'),
   getFormateurStats: () => api.get('/dashboard/formateur'),
   getUserStats: () => api.get('/dashboard/user'),
+  getPublicStats: () => api.get('/dashboard/public'),
 };
 
 export default api;

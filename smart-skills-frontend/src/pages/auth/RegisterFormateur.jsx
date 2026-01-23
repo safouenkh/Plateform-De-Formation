@@ -1,24 +1,35 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useAuth } from '../../context/AuthContext';
-import { FiUser, FiMail, FiLock, FiEye, FiEyeOff, FiPhone, FiAward, FiBriefcase, FiFileText, FiLinkedin, FiGlobe } from 'react-icons/fi';
+import { FiUser, FiMail, FiLock, FiEye, FiEyeOff, FiPhone, FiAward, FiBriefcase, FiFileText, FiLinkedin, FiGlobe, FiUpload, FiX } from 'react-icons/fi';
 
 const RegisterFormateur = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const fileInputRef = useRef(null);
   const { register: registerUser } = useAuth();
   const navigate = useNavigate();
-  
+
   const { register, handleSubmit, watch, formState: { errors }, trigger } = useForm();
   const password = watch('password');
 
+  const handleFileSelect = (e) => {
+    const files = Array.from(e.target.files);
+    setSelectedFiles(prev => [...prev, ...files]);
+  };
+
+  const removeFile = (index) => {
+    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
   const nextStep = async () => {
-    const fieldsToValidate = step === 1 
-      ? ['nom', 'prenom', 'email', 'telephone'] 
+    const fieldsToValidate = step === 1
+      ? ['nom', 'prenom', 'email', 'telephone']
       : ['specialite', 'experience', 'bio'];
-    
+
     const isValid = await trigger(fieldsToValidate);
     if (isValid) {
       setStep(step + 1);
@@ -31,25 +42,33 @@ const RegisterFormateur = () => {
 
   const onSubmit = async (data) => {
     setLoading(true);
-    const result = await registerUser({
-      nom: data.nom,
-      prenom: data.prenom,
-      email: data.email,
-      password: data.password,
-      password_confirmation: data.password_confirmation,
-      telephone: data.telephone,
-      specialite: data.specialite,
-      experience: data.experience,
-      bio: data.bio,
-      linkedin: data.linkedin,
-      site_web: data.site_web,
-      diplomes: data.diplomes,
-      tarif_horaire: data.tarif_horaire,
-      disponibilite: data.disponibilite,
-      role: 'formateur'
-    });
+
+    // Si on a des fichiers, on utilise FormData
+    let submissionData;
+    if (selectedFiles.length > 0) {
+      submissionData = new FormData();
+      // Ajouter tous les champs
+      Object.keys(data).forEach(key => {
+        if (data[key] !== undefined && data[key] !== null) {
+          submissionData.append(key, data[key]);
+        }
+      });
+      // Ajouter le rôle explicitement si pas dans data
+      submissionData.append('role', 'formateur');
+      // Ajouter les fichiers
+      selectedFiles.forEach(file => {
+        submissionData.append('diplomes_fichiers[]', file);
+      });
+    } else {
+      submissionData = {
+        ...data,
+        role: 'formateur'
+      };
+    }
+
+    const result = await registerUser(submissionData);
     setLoading(false);
-    
+
     if (result.success) {
       navigate('/formateur');
     }
@@ -92,7 +111,7 @@ const RegisterFormateur = () => {
         {step === 1 && (
           <>
             <h3 className="text-lg font-semibold text-secondary-700 mb-4">Informations personnelles</h3>
-            
+
             {/* Nom & Prénom */}
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -218,7 +237,7 @@ const RegisterFormateur = () => {
         {step === 2 && (
           <>
             <h3 className="text-lg font-semibold text-secondary-700 mb-4">Expertise et expérience</h3>
-            
+
             {/* Spécialité */}
             <div>
               <label className="label">Domaine de spécialité</label>
@@ -272,14 +291,55 @@ const RegisterFormateur = () => {
             {/* Diplômes/Certifications */}
             <div>
               <label className="label">Diplômes et certifications</label>
-              <div className="relative">
-                <FiFileText className="absolute left-3 top-3 text-secondary-400" />
-                <textarea
-                  className="input pl-10 min-h-[80px]"
-                  placeholder="Ex: Master en Informatique, Certification AWS..."
-                  {...register('diplomes')}
-                />
+              <div className="flex flex-col gap-3">
+                <div className="relative">
+                  <FiFileText className="absolute left-3 top-3 text-secondary-400" />
+                  <textarea
+                    className="input pl-10 min-h-[80px]"
+                    placeholder="Ex: Master en Informatique, Certification AWS..."
+                    {...register('diplomes')}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <input
+                    type="file"
+                    multiple
+                    className="hidden"
+                    ref={fileInputRef}
+                    onChange={handleFileSelect}
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="btn btn-secondary flex items-center justify-center gap-2 py-2 text-sm"
+                  >
+                    <FiUpload /> Joindre des justificatifs (PDF, Images...)
+                  </button>
+
+                  {selectedFiles.length > 0 && (
+                    <div className="bg-secondary-50 p-3 rounded-lg border border-secondary-100 space-y-2">
+                      <p className="text-xs font-medium text-secondary-600">Documents sélectionnés :</p>
+                      {selectedFiles.map((file, index) => (
+                        <div key={index} className="flex items-center justify-between bg-white p-2 rounded border border-secondary-100 text-xs">
+                          <span className="truncate max-w-[200px]">{file.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeFile(index)}
+                            className="text-red-500 hover:text-red-700 p-1"
+                          >
+                            <FiX />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
+              <p className="text-[10px] text-secondary-500 mt-2 italic">
+                * Les fichiers joints seront examinés par notre équipe pour valider votre profil.
+              </p>
             </div>
 
             {/* Bio */}
@@ -331,7 +391,7 @@ const RegisterFormateur = () => {
         {step === 3 && (
           <>
             <h3 className="text-lg font-semibold text-secondary-700 mb-4">Disponibilité et sécurité</h3>
-            
+
             {/* Tarif horaire */}
             <div>
               <label className="label">Tarif horaire souhaité (€/h)</label>

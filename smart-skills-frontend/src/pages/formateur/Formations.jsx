@@ -15,10 +15,10 @@ const FormateurFormations = () => {
   const loadFormations = async () => {
     try {
       // Récupérer les horaires du formateur pour avoir ses formations
-      const response = await horairesAPI.getAll({ formateur_id: user?.formateur?.id });
+      const response = await horairesAPI.getAll({ as_formateur: true });
       const horairesData = response.data?.data || response.data || [];
       const horaires = Array.isArray(horairesData) ? horairesData : [];
-      
+
       // Grouper par formation
       const formationsMap = new Map();
       horaires.forEach(h => {
@@ -36,29 +36,7 @@ const FormateurFormations = () => {
       setFormations(Array.from(formationsMap.values()));
     } catch (error) {
       console.error('Erreur:', error);
-      // Données de démonstration
-      setFormations([
-        {
-          id: 1,
-          titre: 'HTML & CSS - Les Fondamentaux',
-          categorie: 'HTML/CSS',
-          niveau: 'debutant',
-          duree_heures: 35,
-          horaires: [
-            { id: 1, jour_semaine: 'lundi', heure_debut: '09:00', heure_fin: '12:30', salle: { nom: 'Salle Ada Lovelace' } }
-          ]
-        },
-        {
-          id: 2,
-          titre: 'JavaScript - De Zéro à Héros',
-          categorie: 'JavaScript',
-          niveau: 'debutant',
-          duree_heures: 50,
-          horaires: [
-            { id: 2, jour_semaine: 'mardi', heure_debut: '14:00', heure_fin: '17:30', salle: { nom: 'Salle Alan Turing' } }
-          ]
-        }
-      ]);
+      setFormations([]);
     } finally {
       setLoading(false);
     }

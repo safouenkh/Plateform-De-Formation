@@ -19,23 +19,7 @@ const FormateurParticipants = () => {
       setParticipants(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Erreur:', error);
-      // Données de démonstration
-      setParticipants([
-        {
-          id: 1,
-          user: { nom: 'Leroy', prenom: 'Marie', email: 'marie.leroy@email.com' },
-          formation: { titre: 'HTML & CSS - Les Fondamentaux' },
-          statut: 'confirmee',
-          created_at: new Date().toISOString()
-        },
-        {
-          id: 2,
-          user: { nom: 'Petit', prenom: 'Thomas', email: 'thomas.petit@email.com' },
-          formation: { titre: 'JavaScript - De Zéro à Héros' },
-          statut: 'terminee',
-          created_at: new Date().toISOString()
-        }
-      ]);
+      setParticipants([]);
     } finally {
       setLoading(false);
     }
@@ -58,6 +42,23 @@ const FormateurParticipants = () => {
       loadParticipants();
     } catch (error) {
       toast.error('Erreur lors de la mise à jour');
+    }
+  };
+
+  const [uploadingId, setUploadingId] = useState(null);
+
+  const handleCertificatUpload = async (inscriptionId, file) => {
+    if (!file) return;
+
+    setUploadingId(inscriptionId);
+    try {
+      await inscriptionsAPI.uploadCertificat(inscriptionId, file);
+      toast.success('Certificat téléversé avec succès !');
+      loadParticipants();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Erreur lors du téléversement');
+    } finally {
+      setUploadingId(null);
     }
   };
 
@@ -125,8 +126,8 @@ const FormateurParticipants = () => {
             Aucun participant
           </h3>
           <p className="text-secondary-500">
-            {filter === 'all' 
-              ? "Vous n'avez pas encore de participants" 
+            {filter === 'all'
+              ? "Vous n'avez pas encore de participants"
               : "Aucun participant avec ce statut"
             }
           </p>
@@ -179,19 +180,60 @@ const FormateurParticipants = () => {
                             <FiCheck size={14} /> Terminer
                           </button>
                         )}
-                        {inscription.statut === 'terminee' && !inscription.certificat && (
-                          <button
-                            onClick={() => handleGenerateCertificat(inscription.id)}
-                            className="btn btn-primary text-xs py-1 px-2 flex items-center gap-1"
-                            title="Générer le certificat"
-                          >
-                            <FiAward size={14} /> Certificat
-                          </button>
-                        )}
-                        {inscription.certificat && (
-                          <span className="badge badge-success flex items-center gap-1">
-                            <FiAward size={12} /> Certificat délivré
-                          </span>
+                        {inscription.statut === 'terminee' && (
+                          <div className="flex flex-col gap-1">
+                            {!inscription.certificat_path ? (
+                              <>
+                                <input
+                                  type="file"
+                                  id={`cert-upload-${inscription.id}`}
+                                  className="hidden"
+                                  accept=".pdf,.jpg,.jpeg,.png"
+                                  onChange={(e) => handleCertificatUpload(inscription.id, e.target.files[0])}
+                                />
+                                <button
+                                  onClick={() => document.getElementById(`cert-upload-${inscription.id}`).click()}
+                                  disabled={uploadingId === inscription.id}
+                                  className="btn btn-primary text-xs py-1 px-2 flex items-center gap-1"
+                                  title="Téléverser le certificat numérisé"
+                                >
+                                  {uploadingId === inscription.id ? (
+                                    <div className="animate-spin h-3 w-3 border-b-2 border-white rounded-full"></div>
+                                  ) : (
+                                    <FiAward size={14} />
+                                  )}
+                                  Délivrer Certificat
+                                </button>
+                              </>
+                            ) : (
+                              <div className="flex flex-col gap-1">
+                                <span className="badge badge-success flex items-center gap-1 text-[10px]">
+                                  <FiAward size={10} /> Certificat numérisé
+                                </span>
+                                <a
+                                  href={inscription.certificat_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs text-primary-600 hover:text-primary-700 underline"
+                                >
+                                  Voir le fichier
+                                </a>
+                                <button
+                                  onClick={() => document.getElementById(`cert-upload-${inscription.id}`).click()}
+                                  className="text-[10px] text-secondary-500 hover:text-secondary-700"
+                                >
+                                  Remplacer
+                                </button>
+                                <input
+                                  type="file"
+                                  id={`cert-upload-${inscription.id}`}
+                                  className="hidden"
+                                  accept=".pdf,.jpg,.jpeg,.png"
+                                  onChange={(e) => handleCertificatUpload(inscription.id, e.target.files[0])}
+                                />
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     </td>

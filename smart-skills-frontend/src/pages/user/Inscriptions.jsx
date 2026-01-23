@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { inscriptionsAPI, paiementsAPI } from '../../services/api';
 import toast from 'react-hot-toast';
-import { FiBook, FiCalendar, FiCreditCard, FiX, FiEye } from 'react-icons/fi';
+import { FiBook, FiCalendar, FiClock, FiCreditCard, FiX, FiEye, FiAward } from 'react-icons/fi';
 
 const UserInscriptions = () => {
   const [inscriptions, setInscriptions] = useState([]);
@@ -180,16 +180,42 @@ const UserInscriptions = () => {
                       </button>
                     </>
                   )}
+                  {inscription.certificat_path && (
+                    <a
+                      href={inscription.certificat_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary text-sm py-2 px-4 flex items-center justify-center gap-2"
+                    >
+                      <FiAward size={18} /> Voir mon Certificat
+                    </a>
+                  )}
                 </div>
               </div>
 
               {/* Horaire info */}
               {inscription.horaire && (
                 <div className="mt-4 pt-4 border-t border-secondary-100">
-                  <p className="text-sm text-secondary-500">
-                    <strong>Session:</strong> {inscription.horaire.jour_semaine} de {inscription.horaire.heure_debut} à {inscription.horaire.heure_fin}
-                    {inscription.horaire.salle && ` - ${inscription.horaire.salle.nom}`}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-4 text-sm">
+                    <div className="flex items-center gap-1 text-secondary-700">
+                      <FiCalendar className="text-primary-600" />
+                      <span className="font-medium">
+                        {new Date(inscription.horaire.date_debut).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 text-secondary-700">
+                      <FiClock className="text-primary-600" />
+                      <span className="font-medium">
+                        {inscription.horaire.heure_debut.split(':').slice(0, 2).join(':')} - {inscription.horaire.heure_fin.split(':').slice(0, 2).join(':')}
+                      </span>
+                    </div>
+                    {inscription.horaire.salle && (
+                      <div className="flex items-center gap-1 text-secondary-700">
+                        <FiBook className="text-primary-600" />
+                        <span className="font-medium">{inscription.horaire.salle.nom}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

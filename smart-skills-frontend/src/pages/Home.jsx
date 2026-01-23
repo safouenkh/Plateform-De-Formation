@@ -12,20 +12,34 @@ import {
 // ==================== PAGE D'ACCUEIL VISITEUR (non connecté) ====================
 const VisitorHome = () => {
   const [featuredFormations, setFeaturedFormations] = useState([]);
+  const [publicStats, setPublicStats] = useState({
+    total_formations: 0,
+    total_etudiants: 0,
+    total_formateurs: 0,
+    taux_satisfaction: 98
+  });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadFeaturedFormations();
+    loadData();
   }, []);
 
-  const loadFeaturedFormations = async () => {
+  const loadData = async () => {
     try {
-      const response = await formationsAPI.getAll({ is_featured: true, limit: 6 });
-      const result = response.data?.data;
-      const data = result?.data || result || response.data || [];
+      const [formationsRes, statsRes] = await Promise.all([
+        formationsAPI.getAll({ is_featured: true, limit: 6 }),
+        dashboardAPI.getPublicStats().catch(() => ({ data: { data: null } }))
+      ]);
+
+      const result = formationsRes.data?.data;
+      const data = result?.data || result || formationsRes.data || [];
       setFeaturedFormations(Array.isArray(data) ? data : []);
+
+      if (statsRes.data?.data) {
+        setPublicStats(statsRes.data.data);
+      }
     } catch (error) {
-      console.error('Erreur chargement formations:', error);
+      console.error('Erreur chargement données:', error);
       setFeaturedFormations([]);
     } finally {
       setLoading(false);
@@ -86,19 +100,19 @@ const VisitorHome = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 text-center">
             <div>
-              <p className="text-4xl font-bold text-primary-600">10+</p>
+              <p className="text-4xl font-bold text-primary-600">{publicStats.total_formations}+</p>
               <p className="text-secondary-600">Formations</p>
             </div>
             <div>
-              <p className="text-4xl font-bold text-primary-600">500+</p>
+              <p className="text-4xl font-bold text-primary-600">{publicStats.total_etudiants}+</p>
               <p className="text-secondary-600">Étudiants formés</p>
             </div>
             <div>
-              <p className="text-4xl font-bold text-primary-600">15+</p>
+              <p className="text-4xl font-bold text-primary-600">{publicStats.total_formateurs}+</p>
               <p className="text-secondary-600">Formateurs experts</p>
             </div>
             <div>
-              <p className="text-4xl font-bold text-primary-600">98%</p>
+              <p className="text-4xl font-bold text-primary-600">{publicStats.taux_satisfaction}%</p>
               <p className="text-secondary-600">Satisfaction</p>
             </div>
           </div>
@@ -185,13 +199,42 @@ const VisitorHome = () => {
                   <p className="text-secondary-600 text-sm mb-4 line-clamp-2">
                     {formation.description}
                   </p>
-                  <div className="flex items-center justify-between pt-4 border-t border-secondary-100">
-                    <div className="flex items-center text-secondary-500 text-sm">
-                      <FiClock className="mr-1" /> {formation.duree_heures}h
+                  <div className="mt-4 pt-4 border-t border-secondary-100">
+                    <div className="flex flex-col gap-2">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-secondary-500 text-xs text-secondary-400">
+                        <span className="flex items-center gap-1">
+                          <FiClock /> {formation.duree_heures}h
+                        </span>
+                      </div>
+                      {formation.horaires && formation.horaires.length > 0 ? (
+                        <div className="flex items-center gap-2 bg-primary-50 px-2 py-1 rounded-lg border border-primary-100">
+                          <FiCalendar className="text-primary-600" size={12} />
+                          <div className="text-[10px] leading-tight">
+                            <p className="font-bold text-primary-700">
+                              {new Date(formation.horaires[0].date_debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                            </p>
+                            <p className="text-primary-600 opacity-80">
+                              {formation.horaires[0].heure_debut.split(':').slice(0, 2).join(':')}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 bg-secondary-50 px-2 py-1 rounded-lg border border-secondary-100">
+                          <FiCalendar className="text-secondary-400" size={12} />
+                          <span className="text-[10px] text-secondary-500 font-medium italic">
+                            Bientôt
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between mt-1">
+                        <p className="text-xl font-bold text-primary-600">
+                          {formation.prix} €
+                        </p>
+                        <span className="text-primary-600 text-sm font-medium flex items-center gap-1">
+                          Détails <FiArrowRight size={14} />
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-xl font-bold text-primary-600">
-                      {formation.prix} €
-                    </p>
                   </div>
                 </Link>
               ))}
@@ -483,8 +526,30 @@ const StudentHome = ({ user }) => {
                     <FiBook className="text-white opacity-50" size={32} />
                   </div>
                   <h3 className="font-medium text-secondary-800 mb-1 line-clamp-1">{formation.titre}</h3>
-                  <p className="text-sm text-secondary-500 mb-2">{formation.duree_heures}h • {formation.categorie}</p>
-                  <p className="text-lg font-bold text-primary-600">{formation.prix} €</p>
+                  <div className="mt-3 pt-3 border-t border-secondary-100">
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between text-xs text-secondary-400">
+                        <span>{formation.duree_heures}h • {formation.categorie}</span>
+                      </div>
+                      {formation.horaires && formation.horaires.length > 0 ? (
+                        <div className="flex items-center gap-2 bg-primary-50 px-2 py-1 rounded-lg border border-primary-100">
+                          <FiCalendar className="text-primary-600" size={12} />
+                          <span className="text-[10px] font-bold text-primary-700">
+                            Prochainement: {new Date(formation.horaires[0].date_debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 bg-secondary-50 px-2 py-1 rounded-lg border border-secondary-100">
+                          <FiCalendar className="text-secondary-400" size={12} />
+                          <span className="text-[10px] text-secondary-500 font-medium">Bientôt disponible</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <p className="text-lg font-bold text-primary-600">{formation.prix} €</p>
+                        <FiArrowRight className="text-primary-600" size={14} />
+                      </div>
+                    </div>
+                  </div>
                 </Link>
               ))}
             </div>
@@ -512,19 +577,12 @@ const FormateurHome = ({ user }) => {
   const loadStats = async () => {
     try {
       const response = await dashboardAPI.getFormateurStats();
-      setStats(response.data || {
-        formations: 5,
-        participants: 45,
-        sessionsAVenir: 3,
-        certificatsDelivres: 32
-      });
+      const data = response.data?.data || response.data;
+      if (data) {
+        setStats(data);
+      }
     } catch (error) {
-      setStats({
-        formations: 5,
-        participants: 45,
-        sessionsAVenir: 3,
-        certificatsDelivres: 32
-      });
+      console.error('Erreur chargement stats formateur:', error);
     } finally {
       setLoading(false);
     }
@@ -629,27 +687,29 @@ const FormateurHome = ({ user }) => {
               </div>
 
               <div className="space-y-4">
-                <div className="flex items-center gap-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
-                  <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <FiCalendar className="text-blue-600" size={24} />
+                {stats.prochaines_sessions && stats.prochaines_sessions.length > 0 ? (
+                  stats.prochaines_sessions.map((session) => (
+                    <div key={session.id} className="flex items-center gap-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
+                      <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                        <FiCalendar className="text-blue-600" size={24} />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-secondary-800">{session.formation?.titre}</h3>
+                        <p className="text-sm text-secondary-500">
+                          {new Date(session.date_debut).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })} • {session.heure_debut.split(':').slice(0, 2).join(':')} - {session.heure_fin.split(':').slice(0, 2).join(':')}
+                        </p>
+                      </div>
+                      {session.salle && (
+                        <span className="badge bg-blue-100 text-blue-800">{session.salle.nom}</span>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-8 bg-secondary-50 rounded-xl border border-dashed border-secondary-300">
+                    <FiCalendar className="text-secondary-300 mx-auto mb-2" size={32} />
+                    <p className="text-secondary-500">Aucune session planifiée</p>
                   </div>
-                  <div className="flex-1">
-                    <h3 className="font-medium text-secondary-800">React.js Avancé</h3>
-                    <p className="text-sm text-secondary-500">Lundi 22 Jan • 09:00 - 17:00</p>
-                  </div>
-                  <span className="badge bg-blue-100 text-blue-800">8 inscrits</span>
-                </div>
-
-                <div className="flex items-center gap-4 p-4 bg-secondary-50 rounded-xl">
-                  <div className="w-12 h-12 bg-secondary-100 rounded-lg flex items-center justify-center">
-                    <FiCalendar className="text-secondary-600" size={24} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="font-medium text-secondary-800">Laravel Fondamentaux</h3>
-                    <p className="text-sm text-secondary-500">Mercredi 24 Jan • 09:00 - 17:00</p>
-                  </div>
-                  <span className="badge bg-green-100 text-green-800">12 inscrits</span>
-                </div>
+                )}
               </div>
             </div>
 

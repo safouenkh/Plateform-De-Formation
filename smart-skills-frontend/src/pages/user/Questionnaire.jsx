@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { recommandationsAPI, formationsAPI } from '../../services/api';
 import toast from 'react-hot-toast';
-import { 
-  FiHelpCircle, FiArrowRight, FiArrowLeft, FiCheck, FiBook, 
-  FiRefreshCw, FiClock, FiStar, FiTrendingUp, FiAlertCircle
+import {
+  FiHelpCircle, FiArrowRight, FiArrowLeft, FiCheck, FiBook,
+  FiRefreshCw, FiClock, FiStar, FiTrendingUp, FiAlertCircle, FiCalendar
 } from 'react-icons/fi';
 
 const Questionnaire = () => {
@@ -14,7 +14,7 @@ const Questionnaire = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [results, setResults] = useState(null);
-  
+
   // Nouveaux états pour gérer les recommandations existantes
   const [existingRecommandation, setExistingRecommandation] = useState(null);
   const [showExisting, setShowExisting] = useState(true);
@@ -38,8 +38,9 @@ const Questionnaire = () => {
       setQuestions(questionsData.length > 0 ? questionsData : getDefaultQuestions());
 
       // Récupérer les formations
-      const formations = formationsRes.data?.data || formationsRes.data || [];
-      setAllFormations(Array.isArray(formations) ? formations : []);
+      const result = formationsRes.data?.data;
+      const data = result?.data || result || formationsRes.data || [];
+      setAllFormations(Array.isArray(data) ? data : []);
 
       // Vérifier s'il y a une recommandation existante
       const latestData = latestRes.data?.data || latestRes.data;
@@ -130,7 +131,7 @@ const Questionnaire = () => {
   const handleAnswer = (questionId, value) => {
     const question = questions.find(q => q.id === questionId);
     const isMultiple = question?.multiple || question?.type === 'multiple';
-    
+
     if (isMultiple) {
       const currentAnswers = answers[questionId] || [];
       const newAnswers = currentAnswers.includes(value)
@@ -152,19 +153,26 @@ const Questionnaire = () => {
       }));
 
       const response = await recommandationsAPI.submit(formattedReponses);
-      const recommandations = response.data?.recommandations || 
-                              response.data?.formations || 
-                              response.data?.data?.formations ||
-                              response.data || [];
-      
-      if (recommandations.length > 0) {
+      const recommandations = response.data?.recommandations ||
+        response.data?.formations ||
+        response.data?.data?.formations ||
+        response.data || [];
+
+      if (recommandations && Array.isArray(recommandations) && recommandations.length > 0) {
         setResults(recommandations);
         toast.success('Recommandations générées avec succès !');
       } else {
-        // Générer des recommandations localement
-        const localResults = generateLocalRecommendations();
-        setResults(localResults);
-        toast.success('Recommandations générées !');
+        // Si l'API ne renvoie pas d'array, on essaie de trouver les formations dedans
+        const formationsList = recommandations?.formations || recommandations?.data || [];
+        if (Array.isArray(formationsList) && formationsList.length > 0) {
+          setResults(formationsList);
+          toast.success('Recommandations générées !');
+        } else {
+          // Générer des recommandations localement en dernier recours
+          const localResults = generateLocalRecommendations();
+          setResults(localResults);
+          toast.success('Recommandations générées localement !');
+        }
       }
     } catch (error) {
       console.error('Erreur soumission:', error);
@@ -182,9 +190,9 @@ const Questionnaire = () => {
     const domaines = answers[2] || [];
     const technologies = answers[3] || [];
     const budget = answers[6];
-    
+
     let formations = [...allFormations];
-    
+
     // Filtrer par niveau
     if (niveau === 'debutant' || niveau === 'notion') {
       formations = formations.filter(f => f.niveau === 'debutant' || f.niveau === 'intermediaire');
@@ -202,7 +210,7 @@ const Questionnaire = () => {
     // Calculer un score pour chaque formation
     formations = formations.map(f => {
       let score = 70; // Score de base
-      
+
       // Bonus si le domaine correspond
       if (domaines.includes('frontend') && ['HTML/CSS', 'JavaScript', 'React'].includes(f.categorie)) {
         score += 15;
@@ -213,19 +221,19 @@ const Questionnaire = () => {
       if (domaines.includes('fullstack')) {
         score += 10;
       }
-      
+
       // Bonus si formation populaire
       if (f.is_featured) {
         score += 5;
       }
-      
+
       // Ajuster selon le niveau
       if (niveau === 'debutant' && f.niveau === 'debutant') {
         score += 10;
       } else if (niveau === 'avance' && f.niveau === 'avance') {
         score += 10;
       }
-      
+
       return {
         ...f,
         id: f.id,
@@ -290,12 +298,12 @@ const Questionnaire = () => {
   // Afficher les recommandations existantes
   if (existingRecommandation && showExisting && !results) {
     const existingFormations = existingRecommandation.formations_details || [];
-    const createdAt = existingRecommandation.created_at 
+    const createdAt = existingRecommandation.created_at
       ? new Date(existingRecommandation.created_at).toLocaleDateString('fr-FR', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric'
-        })
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      })
       : 'récemment';
 
     return (
@@ -345,8 +353,8 @@ const Questionnaire = () => {
             </h2>
             <div className="space-y-4">
               {existingFormations.map((formation, index) => (
-                <Link 
-                  key={formation.id || index} 
+                <Link
+                  key={formation.id || index}
                   to={`/formations/${formation.id}`}
                   className="card card-hover flex items-center justify-between"
                 >
@@ -358,12 +366,23 @@ const Questionnaire = () => {
                       <h3 className="font-semibold text-secondary-800">
                         {formation.titre}
                       </h3>
-                      <div className="flex items-center gap-3 text-sm text-secondary-500">
+                      <div className="flex flex-wrap items-center gap-3 text-sm text-secondary-500">
                         <span>{formation.categorie}</span>
                         <span>•</span>
                         <span>{formation.duree_heures}h</span>
                         <span>•</span>
                         <span className="font-medium text-primary-600">{formation.prix} €</span>
+                        {formation.horaires && formation.horaires.length > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="flex items-center gap-1 text-primary-600 font-medium">
+                              <FiCalendar size={14} />
+                              {new Date(formation.horaires[0].date_debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                              <span className="mx-0.5 opacity-50">•</span>
+                              {formation.horaires[0].heure_debut.split(':').slice(0, 2).join(':')}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -442,8 +461,8 @@ const Questionnaire = () => {
         <div className="space-y-4">
           {results.length > 0 ? (
             results.map((formation, index) => (
-              <Link 
-                key={formation.id || formation.formation_id || index} 
+              <Link
+                key={formation.id || formation.formation_id || index}
                 to={`/formations/${formation.id || formation.formation_id}`}
                 className="card card-hover flex items-center justify-between"
               >
@@ -470,6 +489,27 @@ const Questionnaire = () => {
                       <span className="text-xs text-secondary-400">
                         {formation.duree_heures || formation.formation?.duree_heures}h
                       </span>
+                      {((formation.horaires && formation.horaires.length > 0) || (formation.formation?.horaires && formation.formation.horaires.length > 0)) && (
+                        <div className="flex items-center gap-1 text-xs text-primary-600 font-medium">
+                          <FiCalendar size={12} />
+                          <span>
+                            {(() => {
+                              const list = formation.horaires || formation.formation.horaires;
+                              const next = list[0];
+                              return new Date(next.date_debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+                            })()}
+                          </span>
+                          <FiClock size={12} className="ml-1" />
+                          <span>
+                            {(() => {
+                              const list = formation.horaires || formation.formation.horaires;
+                              const next = list[0];
+                              const parts = next.heure_debut.split(':');
+                              return `${parts[0]}:${parts[1]}`;
+                            })()}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -534,7 +574,7 @@ const Questionnaire = () => {
           <span>{Math.round(progress)}%</span>
         </div>
         <div className="h-2 bg-secondary-100 rounded-full overflow-hidden">
-          <div 
+          <div
             className="h-full bg-primary-600 transition-all duration-300"
             style={{ width: `${progress}%` }}
           ></div>
@@ -558,16 +598,14 @@ const Questionnaire = () => {
               <button
                 key={option.value}
                 onClick={() => handleAnswer(currentQuestion.id, option.value)}
-                className={`w-full p-4 rounded-lg border-2 text-left transition-all ${
-                  isSelected
-                    ? 'border-primary-600 bg-primary-50'
-                    : 'border-secondary-200 hover:border-primary-300'
-                }`}
+                className={`w-full p-4 rounded-lg border-2 text-left transition-all ${isSelected
+                  ? 'border-primary-600 bg-primary-50'
+                  : 'border-secondary-200 hover:border-primary-300'
+                  }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                    isSelected ? 'border-primary-600 bg-primary-600' : 'border-secondary-300'
-                  }`}>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${isSelected ? 'border-primary-600 bg-primary-600' : 'border-secondary-300'
+                    }`}>
                     {isSelected && <FiCheck className="text-white" size={12} />}
                   </div>
                   <span className={isSelected ? 'text-primary-700 font-medium' : 'text-secondary-700'}>

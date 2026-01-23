@@ -21,20 +21,12 @@ const FormateurDashboard = () => {
   const loadStats = async () => {
     try {
       const response = await dashboardAPI.getFormateurStats();
-      setStats(response.data || {
-        formations: 5,
-        participants: 45,
-        sessionsAVenir: 3,
-        certificatsDelivres: 32
-      });
+      const data = response.data?.data || response.data;
+      if (data) {
+        setStats(data);
+      }
     } catch (error) {
-      // Stats par défaut en cas d'erreur
-      setStats({
-        formations: 5,
-        participants: 45,
-        sessionsAVenir: 3,
-        certificatsDelivres: 32
-      });
+      console.error('Erreur chargement stats formateur:', error);
     } finally {
       setLoading(false);
     }
@@ -106,6 +98,45 @@ const FormateurDashboard = () => {
               <FiAward className="text-green-600" size={24} />
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Prochaines sessions */}
+      <div className="card">
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-xl font-bold text-secondary-800">Prochaines sessions</h2>
+          <Link to="/formateur/formations" className="text-primary-600 text-sm hover:underline flex items-center">
+            Voir tout <FiCalendar className="ml-1" size={14} />
+          </Link>
+        </div>
+
+        <div className="space-y-4">
+          {stats.prochaines_sessions && stats.prochaines_sessions.length > 0 ? (
+            stats.prochaines_sessions.map((session) => (
+              <div key={session.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 bg-secondary-50 rounded-xl border border-secondary-100 hover:border-primary-300 transition-colors">
+                <div className="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                  <FiCalendar className="text-primary-600" size={24} />
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-semibold text-secondary-800">{session.formation?.titre}</h3>
+                  <p className="text-sm text-secondary-500">
+                    {new Date(session.date_debut).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })} • {session.heure_debut.split(':').slice(0, 2).join(':')} - {session.heure_fin.split(':').slice(0, 2).join(':')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {session.salle && (
+                    <span className="badge badge-secondary">{session.salle.nom}</span>
+                  )}
+                  <span className="badge badge-primary">{session.statut}</span>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="text-center py-8 bg-secondary-50 rounded-xl border border-dashed border-secondary-300">
+              <FiCalendar className="text-secondary-300 mx-auto mb-2" size={32} />
+              <p className="text-secondary-500">Aucune session planifiée</p>
+            </div>
+          )}
         </div>
       </div>
 
